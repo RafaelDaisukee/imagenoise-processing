@@ -23,3 +23,5 @@ ENV/
 Thumbs.db
 desktop.ini
 *.log
+
+/hasil_uji_manual/
