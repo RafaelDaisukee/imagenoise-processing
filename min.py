@@ -1,8 +1,13 @@
 """
-min.py - Min filter 3x3 untuk project PCD.
+min.py - Min filter 3x3 untuk project PCD (implementasi from scratch).
 
 Tugas: membaca semua citra ber-noise di folder hasil_noise/, menerapkan
-Min filter 3x3, lalu menyimpan hasilnya.
+Min filter 3x3 tanpa library pemrosesan matriks (tanpa numpy), lalu
+menyimpan hasilnya.
+
+Algoritma zero padding dan pencarian nilai minimum jendela 3x3 ditulis
+from scratch menggunakan Python murni (list 2D dan loop), sedangkan Pillow
+hanya dipakai untuk membaca dan menyimpan file citra.
 
 Cara kerja (kernel/jendela 3x3, zero padding):
     Setiap piksel diganti nilai TERKECIL dari 9 piksel jendela 3x3.
@@ -27,14 +32,13 @@ Cara pakai:
     python min.py -i ../hasil_noise -o hasil_min
 
 Hasil disimpan sebagai PNG grayscale 8-bit. Nilai terkecil adalah salah satu nilai asli, jadi tidak ada pembulatan.
-Kebutuhan: Python 3.8+, numpy, Pillow (pip install numpy pillow).
+Kebutuhan: Python 3.8+, Pillow (pip install pillow) — tanpa numpy.
 """
 
 import argparse
 import sys
 from pathlib import Path
 
-import numpy as np
 from PIL import Image
 
 ALGO = "min"
@@ -45,37 +49,89 @@ DEFAULT_INPUT = BASE_DIR.parent / "hasil_noise"
 DEFAULT_OUTPUT = BASE_DIR / ("hasil_" + ALGO)
 
 
-def windows_3x3(arr):
-    """Tumpukan 9 piksel jendela 3x3 untuk setiap posisi, dengan zero padding.
+def zero_pad(matrix):
+    """Tambahkan bingkai 1 piksel bernilai 0 di sekeliling matriks 2D.
 
-    arr     : array 2D uint8 berukuran (H, W).
-    return  : array (9, H, W). Elemen ke-k adalah piksel tetangga pada
-              offset (s, t) = (k // 3 - 1, k % 3 - 1), urutan baris demi baris.
-              Piksel di luar citra bernilai 0.
+    matrix  : list 2D integer berukuran (H, W).
+    return  : list 2D integer berukuran (H + 2, W + 2), atau [] jika kosong.
     """
-    h, w = arr.shape
-    padded = np.pad(arr, 1, mode="constant", constant_values=0)
-    return np.stack([padded[i:i + h, j:j + w] for i in range(3) for j in range(3)])
+    if not matrix or not matrix[0]:
+        return []
+    w = len(matrix[0])
+    padded = [[0] * (w + 2)]
+    for baris in matrix:
+        padded.append([0] + list(baris) + [0])
+    padded.append([0] * (w + 2))
+    return padded
 
 
-def to_uint8(x):
-    """Bulatkan ke integer terdekat lalu potong ke rentang 0..255."""
-    return np.clip(np.rint(x), 0, 255).astype(np.uint8)
+def apply_filter(matrix):
+    """Min filter 3x3 from scratch: nilai terkecil dari 9 piksel jendela (zero padding)."""
+    if not matrix or not matrix[0]:
+        return []
+    h = len(matrix)
+    w = len(matrix[0])
+    padded = zero_pad(matrix)
 
-
-def apply_filter(arr):
-    """Min filter 3x3: nilai terkecil dari 9 piksel jendela (zero padding)."""
-    return windows_3x3(arr).min(axis=0).astype(np.uint8)
+    hasil = []
+    for y in range(h):
+        r0 = padded[y]
+        r1 = padded[y + 1]
+        r2 = padded[y + 2]
+        baris_baru = [0] * w
+        for x in range(w):
+            nilai_min = r0[x]
+            v = r0[x + 1]
+            if v < nilai_min:
+                nilai_min = v
+            v = r0[x + 2]
+            if v < nilai_min:
+                nilai_min = v
+            v = r1[x]
+            if v < nilai_min:
+                nilai_min = v
+            v = r1[x + 1]
+            if v < nilai_min:
+                nilai_min = v
+            v = r1[x + 2]
+            if v < nilai_min:
+                nilai_min = v
+            v = r2[x]
+            if v < nilai_min:
+                nilai_min = v
+            v = r2[x + 1]
+            if v < nilai_min:
+                nilai_min = v
+            v = r2[x + 2]
+            if v < nilai_min:
+                nilai_min = v
+            baris_baru[x] = nilai_min
+        hasil.append(baris_baru)
+    return hasil
 
 
 def load_gray(path):
-    """Baca satu citra sebagai array uint8 2D grayscale."""
+    """Baca satu citra sebagai matriks 2D list[list[int]] grayscale 8-bit."""
     with Image.open(path) as im:
         if im.mode != "L":
             print("PERINGATAN: %s bukan grayscale 8-bit (mode %s), dikonversi ke 'L'."
                   % (Path(path).name, im.mode))
             im = im.convert("L")
-        return np.array(im, dtype=np.uint8)
+        w, h = im.size
+        raw = im.tobytes()
+        return [list(raw[y * w:(y + 1) * w]) for y in range(h)]
+
+
+def save_gray(matrix, path):
+    """Simpan matriks 2D list[list[int]] (0..255) sebagai citra grayscale 8-bit."""
+    if not matrix or not matrix[0]:
+        raise ValueError("Matriks citra kosong, tidak dapat disimpan.")
+    h = len(matrix)
+    w = len(matrix[0])
+    buf = bytearray()
+    for baris in matrix:
+        buf.extend(baris)
+    Image.frombytes("L", (w, h), bytes(buf)).save(path)
 
 
 def process(noise_dir, out_dir, verbose=True):
@@ -97,7 +153,7 @@ def process(noise_dir, out_dir, verbose=True):
         target.mkdir(parents=True, exist_ok=True)
         for f in files:
             result = apply_filter(load_gray(f))
-            Image.fromarray(result, mode="L").save(target / (f.stem + ".png"))
+            save_gray(result, target / (f.stem + ".png"))
         counts[target.name] = len(files)
         if verbose:
             print("%-45s %d citra" % (target.name, len(files)))
