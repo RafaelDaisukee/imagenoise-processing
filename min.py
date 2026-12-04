@@ -16,20 +16,18 @@ Cara kerja (kernel/jendela 3x3, zero padding):
 Zero padding: citra diberi bingkai 1 piksel bernilai 0 (hitam) di sekelilingnya,
 sehingga piksel di tepi citra tetap punya 8 tetangga dan ikut difilter.
 
-Struktur folder (skrip ini berada di folder min/):
-    algoritma/
-        hasil_noise/                      <- input (21 subfolder kondisi noise)
-        min/
-            min.py                   <- skrip ini
-            hasil_min/               <- output, dibuat otomatis
-                min_<kondisi>/       <- mis. min_gaussian_sigma_10/
-                    kodim01.png ... kodim24.png
+Struktur folder (skrip ini berada di root repo):
+    3. Noise/hasil_noise/                 <- input (21 subfolder kondisi noise)
+    min.py                                <- skrip ini
+    Algoritma/min/hasil_min/              <- output, dibuat otomatis
+        min_<kondisi>/                    <- mis. min_gaussian_sigma_10/
+            kodim01.png ... kodim24.png
 
 Folder dicari relatif terhadap lokasi skrip, jadi boleh dijalankan dari mana pun.
 
 Cara pakai:
     python min.py
-    python min.py -i ../hasil_noise -o hasil_min
+    python min.py -i "3. Noise/hasil_noise" -o Algoritma/min/hasil_min
 
 Hasil disimpan sebagai PNG grayscale 8-bit. Nilai terkecil adalah salah satu nilai asli, jadi tidak ada pembulatan.
 Kebutuhan: Python 3.8+, Pillow (pip install pillow) — tanpa numpy.
@@ -45,8 +43,8 @@ ALGO = "min"
 EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
 
 BASE_DIR = Path(__file__).resolve().parent
-DEFAULT_INPUT = BASE_DIR.parent / "hasil_noise"
-DEFAULT_OUTPUT = BASE_DIR / ("hasil_" + ALGO)
+DEFAULT_INPUT = BASE_DIR / "3. Noise" / "hasil_noise"
+DEFAULT_OUTPUT = BASE_DIR / "Algoritma" / ALGO / ("hasil_" + ALGO)
 
 
 def zero_pad(matrix):
@@ -68,9 +66,12 @@ def zero_pad(matrix):
 def apply_filter(matrix):
     """Min filter 3x3 from scratch: nilai terkecil dari 9 piksel jendela (zero padding)."""
     if not matrix or not matrix[0]:
-        return []
+        raise ValueError("Citra tidak boleh kosong")
     h = len(matrix)
     w = len(matrix[0])
+    for baris in matrix:
+        if len(baris) != w:
+            raise ValueError("Panjang baris citra harus sama")
     padded = zero_pad(matrix)
 
     hasil = []
@@ -146,9 +147,20 @@ def process(noise_dir, out_dir, verbose=True):
     if not conditions:
         raise FileNotFoundError("Tidak ada subfolder kondisi noise di: %s" % noise_dir)
 
-    counts = {}
+    # Periksa semua kondisi dahulu agar nama bentrok tidak menimpa hasil.
+    daftar_file = {}
     for cdir in conditions:
-        files = sorted(p for p in cdir.iterdir() if p.suffix.lower() in EXTENSIONS)
+        files = sorted(p for p in cdir.iterdir() if p.is_file() and p.suffix.lower() in EXTENSIONS)
+        nama_hasil = {}
+        for f in files:
+            nama = (f.stem + ".png").casefold()
+            if nama in nama_hasil:
+                raise ValueError("Nama hasil bentrok: %s dan %s" % (nama_hasil[nama], f))
+            nama_hasil[nama] = f
+        daftar_file[cdir] = files
+
+    counts = {}
+    for cdir, files in daftar_file.items():
         target = out_dir / ("%s_%s" % (ALGO, cdir.name))
         target.mkdir(parents=True, exist_ok=True)
         for f in files:
@@ -163,13 +175,13 @@ def process(noise_dir, out_dir, verbose=True):
 def main(argv=None):
     p = argparse.ArgumentParser(description="Min filter 3x3 pada semua citra ber-noise.")
     p.add_argument("-i", "--input", default=str(DEFAULT_INPUT),
-                   help="folder hasil_noise (default: ../hasil_noise)")
+                   help="folder hasil_noise (default: 3. Noise/hasil_noise)")
     p.add_argument("-o", "--output", default=str(DEFAULT_OUTPUT),
-                   help="folder hasil (default: hasil_min)")
+                   help="folder hasil (default: Algoritma/min/hasil_min)")
     args = p.parse_args(argv)
     try:
         counts = process(args.input, args.output)
-    except FileNotFoundError as e:
+    except (FileNotFoundError, ValueError) as e:
         print("ERROR:", e, file=sys.stderr)
         return 1
     total = sum(counts.values())
