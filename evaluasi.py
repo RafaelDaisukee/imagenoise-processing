@@ -1,11 +1,3 @@
-"""Evaluasi manual dengan list piksel, tanpa library analisis numerik.
-
-MSE = jumlah (acuan - uji)² / jumlah piksel.
-PSNR = 10 log10(255² / MSE), dibatasi 100 dB bila citra identik.
-SSIM memakai rata-rata, varians, dan kovarians berbobot Gaussian 11x11.
-Pillow untuk baca gambar, Matplotlib untuk grafik, math untuk exp dan log10.
-"""
-
 import argparse
 import csv
 import math
