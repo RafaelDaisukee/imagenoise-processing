@@ -1,5 +1,3 @@
-"""Median 3x3 manual dengan zero padding; Pillow hanya untuk baca/simpan."""
-
 import argparse
 import sys
 from pathlib import Path
