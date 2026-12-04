@@ -1,38 +1,3 @@
-"""
-min.py - Min filter 3x3 untuk project PCD (implementasi from scratch).
-
-Tugas: membaca semua citra ber-noise di folder hasil_noise/, menerapkan
-Min filter 3x3 tanpa library pemrosesan matriks (tanpa numpy), lalu
-menyimpan hasilnya.
-
-Algoritma zero padding dan pencarian nilai minimum jendela 3x3 ditulis
-from scratch menggunakan Python murni (list 2D dan loop), sedangkan Pillow
-hanya dipakai untuk membaca dan menyimpan file citra.
-
-Cara kerja (kernel/jendela 3x3, zero padding):
-    Setiap piksel diganti nilai TERKECIL dari 9 piksel jendela 3x3.
-    Efektif untuk bintik putih (salt); area terang menyusut, area gelap melebar.
-
-Zero padding: citra diberi bingkai 1 piksel bernilai 0 (hitam) di sekelilingnya,
-sehingga piksel di tepi citra tetap punya 8 tetangga dan ikut difilter.
-
-Struktur folder (skrip ini berada di root repo):
-    3. Noise/hasil_noise/                 <- input (21 subfolder kondisi noise)
-    min.py                                <- skrip ini
-    Algoritma/min/hasil_min/              <- output, dibuat otomatis
-        min_<kondisi>/                    <- mis. min_gaussian_sigma_10/
-            kodim01.png ... kodim24.png
-
-Folder dicari relatif terhadap lokasi skrip, jadi boleh dijalankan dari mana pun.
-
-Cara pakai:
-    python min.py
-    python min.py -i "3. Noise/hasil_noise" -o Algoritma/min/hasil_min
-
-Hasil disimpan sebagai PNG grayscale 8-bit. Nilai terkecil adalah salah satu nilai asli, jadi tidak ada pembulatan.
-Kebutuhan: Python 3.8+, Pillow (pip install pillow) — tanpa numpy.
-"""
-
 import argparse
 import sys
 from pathlib import Path
@@ -47,120 +12,168 @@ DEFAULT_INPUT = BASE_DIR / "3. Noise" / "hasil_noise"
 DEFAULT_OUTPUT = BASE_DIR / "Algoritma" / ALGO / ("hasil_" + ALGO)
 
 
-def zero_pad(matrix):
-    """Tambahkan bingkai 1 piksel bernilai 0 di sekeliling matriks 2D.
+def round_and_clamp(val):
+    if val >= 0.0:
+        rounded = int(val + 0.5)
+    else:
+        rounded = int(val - 0.5)
 
-    matrix  : list 2D integer berukuran (H, W).
-    return  : list 2D integer berukuran (H + 2, W + 2), atau [] jika kosong.
-    """
+    if rounded < 0:
+        return 0
+    if rounded > 255:
+        return 255
+    return rounded
+
+
+def rgb_to_gray(r, g, b):
+    return round_and_clamp(0.299 * r + 0.587 * g + 0.114 * b)
+
+
+def validate_matrix(matrix):
     if not matrix or not matrix[0]:
-        return []
-    w = len(matrix[0])
-    padded = [[0] * (w + 2)]
-    for baris in matrix:
-        padded.append([0] + list(baris) + [0])
-    padded.append([0] * (w + 2))
+        raise ValueError("Citra tidak boleh kosong")
+    height = len(matrix)
+    width = len(matrix[0])
+    for row in matrix:
+        if len(row) != width:
+            raise ValueError("Panjang baris citra harus sama")
+    return height, width
+
+
+def zero_pad(matrix):
+    height = len(matrix)
+    width = len(matrix[0])
+    padded = [[0] * (width + 2) for _ in range(height + 2)]
+    for y in range(height):
+        src_row = matrix[y]
+        dst_row = padded[y + 1]
+        for x in range(width):
+            dst_row[x + 1] = src_row[x]
     return padded
 
 
 def apply_filter(matrix):
-    """Min filter 3x3 from scratch: nilai terkecil dari 9 piksel jendela (zero padding)."""
-    if not matrix or not matrix[0]:
-        raise ValueError("Citra tidak boleh kosong")
-    h = len(matrix)
-    w = len(matrix[0])
-    for baris in matrix:
-        if len(baris) != w:
-            raise ValueError("Panjang baris citra harus sama")
+    """Min filter 3x3 from scratch dengan zero padding."""
+    height, width = validate_matrix(matrix)
     padded = zero_pad(matrix)
 
-    hasil = []
-    for y in range(h):
-        r0 = padded[y]
-        r1 = padded[y + 1]
-        r2 = padded[y + 2]
-        baris_baru = [0] * w
-        for x in range(w):
-            nilai_min = r0[x]
-            v = r0[x + 1]
-            if v < nilai_min:
-                nilai_min = v
-            v = r0[x + 2]
-            if v < nilai_min:
-                nilai_min = v
-            v = r1[x]
-            if v < nilai_min:
-                nilai_min = v
-            v = r1[x + 1]
-            if v < nilai_min:
-                nilai_min = v
-            v = r1[x + 2]
-            if v < nilai_min:
-                nilai_min = v
-            v = r2[x]
-            if v < nilai_min:
-                nilai_min = v
-            v = r2[x + 1]
-            if v < nilai_min:
-                nilai_min = v
-            v = r2[x + 2]
-            if v < nilai_min:
-                nilai_min = v
-            baris_baru[x] = nilai_min
-        hasil.append(baris_baru)
-    return hasil
+    result = []
+    for y in range(height):
+        out_row = [0] * width
+        for x in range(width):
+            min_val = padded[y][x]
+            for dy in range(3):
+                row_p = padded[y + dy]
+                for dx in range(3):
+                    val = row_p[x + dx]
+                    if val < min_val:
+                        min_val = val
+            out_row[x] = min_val
+        result.append(out_row)
+    return result
+
+
+def _read_luma_channel(raw, width, height, stride):
+    matrix = []
+    idx = 0
+    for _ in range(height):
+        row = [0] * width
+        for x in range(width):
+            row[x] = raw[idx]
+            idx += stride
+        matrix.append(row)
+    return matrix
+
+
+def _read_rgb_channels(raw, width, height, stride):
+    matrix = []
+    idx = 0
+    for _ in range(height):
+        row = [0] * width
+        for x in range(width):
+            row[x] = rgb_to_gray(raw[idx], raw[idx + 1], raw[idx + 2])
+            idx += stride
+        matrix.append(row)
+    return matrix
+
+
+def _read_palette(raw, palette, width, height):
+    matrix = []
+    idx = 0
+    for _ in range(height):
+        row = [0] * width
+        for x in range(width):
+            p_idx = raw[idx] * 3
+            idx += 1
+            row[x] = rgb_to_gray(palette[p_idx], palette[p_idx + 1], palette[p_idx + 2])
+        matrix.append(row)
+    return matrix
 
 
 def load_gray(path):
-    """Baca satu citra sebagai matriks 2D list[list[int]] grayscale 8-bit."""
+    """Pillow hanya dipakai untuk membaca raw bytes citra; konversi grayscale."""
     with Image.open(path) as im:
-        if im.mode != "L":
-            print("PERINGATAN: %s bukan grayscale 8-bit (mode %s), dikonversi ke 'L'."
-                  % (Path(path).name, im.mode))
-            im = im.convert("L")
-        w, h = im.size
+        width, height = im.size
+        mode = im.mode
         raw = im.tobytes()
-        return [list(raw[y * w:(y + 1) * w]) for y in range(h)]
+        palette = im.getpalette() if mode == "P" else None
+
+    if mode == "L":
+        return _read_luma_channel(raw, width, height, 1)
+
+    print("PERINGATAN: %s bukan grayscale 8-bit (mode %s), dikonversi manual ke grayscale."
+          % (Path(path).name, mode))
+
+    if mode == "RGB":
+        return _read_rgb_channels(raw, width, height, 3)
+    if mode == "RGBA":
+        return _read_rgb_channels(raw, width, height, 4)
+    if mode == "LA":
+        return _read_luma_channel(raw, width, height, 2)
+    if mode == "P" and palette is not None:
+        return _read_palette(raw, palette, width, height)
+    raise ValueError("Mode citra belum didukung untuk pembacaan manual: %r" % mode)
 
 
 def save_gray(matrix, path):
-    """Simpan matriks 2D list[list[int]] (0..255) sebagai citra grayscale 8-bit."""
-    if not matrix or not matrix[0]:
-        raise ValueError("Matriks citra kosong, tidak dapat disimpan.")
-    h = len(matrix)
-    w = len(matrix[0])
-    buf = bytearray()
-    for baris in matrix:
-        buf.extend(baris)
-    Image.frombytes("L", (w, h), bytes(buf)).save(path)
+    """Simpan matriks 2D list[list[int]] (0..255) sebagai PNG grayscale 8-bit."""
+    height, width = validate_matrix(matrix)
+    flat = bytearray(width * height)
+    idx = 0
+    for row in matrix:
+        for val in row:
+            flat[idx] = val
+            idx += 1
+    Image.frombytes("L", (width, height), bytes(flat)).save(path)
 
 
-def process(noise_dir, out_dir, verbose=True):
-    """Filter semua citra di semua subfolder kondisi noise.
-
-    Mengembalikan dict {nama_folder_hasil: jumlah_citra}.
-    """
-    noise_dir, out_dir = Path(noise_dir), Path(out_dir)
+def _collect_condition_files(noise_dir):
     if not noise_dir.is_dir():
         raise FileNotFoundError("Folder hasil_noise tidak ditemukan: %s" % noise_dir)
     conditions = sorted(p for p in noise_dir.iterdir() if p.is_dir())
     if not conditions:
         raise FileNotFoundError("Tidak ada subfolder kondisi noise di: %s" % noise_dir)
 
-    # Periksa semua kondisi dahulu agar nama bentrok tidak menimpa hasil.
-    daftar_file = {}
+    condition_files = {}
     for cdir in conditions:
         files = sorted(p for p in cdir.iterdir() if p.is_file() and p.suffix.lower() in EXTENSIONS)
-        nama_hasil = {}
+        seen_names = {}
         for f in files:
-            nama = (f.stem + ".png").casefold()
-            if nama in nama_hasil:
-                raise ValueError("Nama hasil bentrok: %s dan %s" % (nama_hasil[nama], f))
-            nama_hasil[nama] = f
-        daftar_file[cdir] = files
+            out_name = (f.stem + ".png").casefold()
+            if out_name in seen_names:
+                raise ValueError("Nama hasil bentrok: %s dan %s" % (seen_names[out_name], f))
+            seen_names[out_name] = f
+        condition_files[cdir] = files
+    return condition_files
+
+
+def process(noise_dir, out_dir, verbose=True):
+    """Filter semua citra di semua subfolder kondisi noise."""
+    condition_files = _collect_condition_files(Path(noise_dir))
+    out_dir = Path(out_dir)
 
     counts = {}
-    for cdir, files in daftar_file.items():
+    for cdir, files in condition_files.items():
         target = out_dir / ("%s_%s" % (ALGO, cdir.name))
         target.mkdir(parents=True, exist_ok=True)
         for f in files:
@@ -173,7 +186,7 @@ def process(noise_dir, out_dir, verbose=True):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description="Min filter 3x3 pada semua citra ber-noise.")
+    p = argparse.ArgumentParser(description="Min filter 3x3 pada semua citra ber-noise (manual).")
     p.add_argument("-i", "--input", default=str(DEFAULT_INPUT),
                    help="folder hasil_noise (default: 3. Noise/hasil_noise)")
     p.add_argument("-o", "--output", default=str(DEFAULT_OUTPUT),

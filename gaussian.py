@@ -1,44 +1,4 @@
-"""
-gaussian.py - Gaussian filter 3x3 (sigma = 1) untuk project PCD (implementasi from scratch).
-
-Tugas: membaca semua citra ber-noise di folder hasil_noise/, menerapkan
-Gaussian filter 3x3 (sigma = 1) tanpa library pemrosesan matriks (tanpa numpy),
-lalu menyimpan hasilnya.
-
-Pembuatan kernel Gaussian, zero padding, konvolusi 3x3, serta pembulatan/clipping
-ditulis from scratch menggunakan Python murni (modul bawaan math), sedangkan
-Pillow hanya dipakai untuk membaca dan menyimpan file citra.
-
-Cara kerja (kernel/jendela 3x3, zero padding):
-    Setiap piksel diganti jumlah berbobot 9 piksel jendela 3x3. Bobot menurun dari
-    tengah ke pinggir mengikuti fungsi Gaussian (seperti contoh di PDF dosen,
-    K = 1 dan sigma = 1):
-        w(s, t) = K * exp(-(s^2 + t^2) / (2 * sigma^2))
-    Bobot dinormalisasi agar jumlahnya 1 (kecerahan citra tidak berubah):
-        tengah = 1/4,8976 = 0,2042, sisi = 0,1238, pojok = 0,0751
-
-Zero padding: citra diberi bingkai 1 piksel bernilai 0 (hitam) di sekelilingnya,
-sehingga piksel di tepi citra tetap punya 8 tetangga dan ikut difilter.
-
-Struktur folder (skrip ini berada di root repo):
-    3. Noise/hasil_noise/                 <- input (21 subfolder kondisi noise)
-    gaussian.py                           <- skrip ini
-    Algoritma/gaussian/hasil_gaussian/    <- output, dibuat otomatis
-        gaussian_<kondisi>/               <- mis. gaussian_gaussian_sigma_10/
-            kodim01.png ... kodim24.png
-
-Folder dicari relatif terhadap lokasi skrip, jadi boleh dijalankan dari mana pun.
-
-Cara pakai:
-    python gaussian.py
-    python gaussian.py -i "3. Noise/hasil_noise" -o Algoritma/gaussian/hasil_gaussian
-
-Hasil disimpan sebagai PNG grayscale 8-bit. Hasil jumlah berbobot dibulatkan ke integer terdekat.
-Kebutuhan: Python 3.8+, Pillow (pip install pillow) — tanpa numpy.
-"""
-
 import argparse
-import math
 import sys
 from pathlib import Path
 
@@ -51,135 +11,215 @@ BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_INPUT = BASE_DIR / "3. Noise" / "hasil_noise"
 DEFAULT_OUTPUT = BASE_DIR / "Algoritma" / ALGO / ("hasil_" + ALGO)
 
-
-def zero_pad(matrix):
-    """Tambahkan bingkai 1 piksel bernilai 0 di sekeliling matriks 2D.
-
-    matrix  : list 2D integer berukuran (H, W).
-    return  : list 2D integer berukuran (H + 2, W + 2), atau [] jika kosong.
-    """
-    if not matrix or not matrix[0]:
-        return []
-    w = len(matrix[0])
-    padded = [[0] * (w + 2)]
-    for baris in matrix:
-        padded.append([0] + list(baris) + [0])
-    padded.append([0] * (w + 2))
-    return padded
+SIGMA = 1.0
 
 
-def to_uint8(x):
-    """Bulatkan ke integer terdekat lalu potong ke rentang 0..255."""
-    val = int(round(x))
-    if val < 0:
+def round_and_clamp(val):
+    if val >= 0.0:
+        rounded = int(val + 0.5)
+    else:
+        rounded = int(val - 0.5)
+
+    if rounded < 0:
         return 0
-    if val > 255:
+    if rounded > 255:
         return 255
-    return val
+    return rounded
 
 
-SIGMA = 1.0  # parameter filter (BUKAN tingkat noise); ubah di sini bila perlu
+def rgb_to_gray(r, g, b):
+    return round_and_clamp(0.299 * r + 0.587 * g + 0.114 * b)
+
+
+def exp_manual(x):
+    if x == 0.0:
+        return 1.0
+    if x < 0.0:
+        if x < -709.0:
+            return 0.0
+        return 1.0 / exp_manual(-x)
+
+    halvings = 0
+    while x > 20.0:
+        x *= 0.5
+        halvings += 1
+
+    total = 1.0
+    term = 1.0
+    for n in range(1, 201):
+        term = term * x / n
+        total += term
+        if term <= 1e-16 * total:
+            break
+
+    for _ in range(halvings):
+        total *= total
+    return total
 
 
 def gaussian_kernel(sigma=SIGMA):
-    """Kernel Gaussian 3x3 ternormalisasi (jumlah = 1), dalam list 2D 3x3."""
-    if sigma <= 0:
+    """Kernel Gaussian 3x3 ternormalisasi (jumlah = 1) """
+    if sigma <= 0.0:
         raise ValueError("sigma harus lebih besar dari 0")
-    dua_sigma_kuadrat = 2.0 * sigma * sigma
-    bobot = []
+    two_sigma_sq = 2.0 * sigma * sigma
+    weights = []
     total = 0.0
     for s in (-1, 0, 1):
-        baris = []
+        row = []
         for t in (-1, 0, 1):
-            w = math.exp(-(s * s + t * t) / dua_sigma_kuadrat)
-            baris.append(w)
+            w = exp_manual(-(s * s + t * t) / two_sigma_sq)
+            row.append(w)
             total += w
-        bobot.append(baris)
-    return [[w / total for w in baris] for baris in bobot]
+        weights.append(row)
+
+    return [[w / total for w in row] for row in weights]
+
+
+def validate_matrix(matrix):
+    if not matrix or not matrix[0]:
+        raise ValueError("Citra tidak boleh kosong")
+    height = len(matrix)
+    width = len(matrix[0])
+    for row in matrix:
+        if len(row) != width:
+            raise ValueError("Panjang baris citra harus sama")
+    return height, width
+
+
+def zero_pad(matrix):
+    height = len(matrix)
+    width = len(matrix[0])
+    padded = [[0] * (width + 2) for _ in range(height + 2)]
+    for y in range(height):
+        src_row = matrix[y]
+        dst_row = padded[y + 1]
+        for x in range(width):
+            dst_row[x + 1] = src_row[x]
+    return padded
 
 
 def apply_filter(matrix, sigma=SIGMA):
-    """Gaussian filter 3x3 from scratch (zero padding). Kernel simetris, jadi korelasi = konvolusi."""
-    if not matrix or not matrix[0]:
-        raise ValueError("Citra tidak boleh kosong")
-    h = len(matrix)
-    w = len(matrix[0])
-    for baris in matrix:
-        if len(baris) != w:
-            raise ValueError("Panjang baris citra harus sama")
+    """Gaussian filter 3x3 from scratch dengan zero padding."""
+    height, width = validate_matrix(matrix)
     kernel = gaussian_kernel(sigma)
-    k00, k01, k02 = kernel[0]
-    k10, k11, k12 = kernel[1]
-    k20, k21, k22 = kernel[2]
-
     padded = zero_pad(matrix)
-    hasil = []
-    for y in range(h):
-        r0 = padded[y]
-        r1 = padded[y + 1]
-        r2 = padded[y + 2]
-        baris_baru = [0] * w
-        for x in range(w):
-            total = (
-                k00 * r0[x] + k01 * r0[x + 1] + k02 * r0[x + 2]
-                + k10 * r1[x] + k11 * r1[x + 1] + k12 * r1[x + 2]
-                + k20 * r2[x] + k21 * r2[x + 1] + k22 * r2[x + 2]
-            )
-            baris_baru[x] = to_uint8(total)
-        hasil.append(baris_baru)
-    return hasil
+
+    result = []
+    for y in range(height):
+        out_row = [0] * width
+        for x in range(width):
+            acc = 0.0
+            for dy in range(3):
+                row_p = padded[y + dy]
+                row_k = kernel[dy]
+                for dx in range(3):
+                    acc += row_p[x + dx] * row_k[dx]
+            out_row[x] = round_and_clamp(acc)
+        result.append(out_row)
+    return result
+
+
+def _read_luma_channel(raw, width, height, stride):
+    matrix = []
+    idx = 0
+    for _ in range(height):
+        row = [0] * width
+        for x in range(width):
+            row[x] = raw[idx]
+            idx += stride
+        matrix.append(row)
+    return matrix
+
+
+def _read_rgb_channels(raw, width, height, stride):
+    matrix = []
+    idx = 0
+    for _ in range(height):
+        row = [0] * width
+        for x in range(width):
+            row[x] = rgb_to_gray(raw[idx], raw[idx + 1], raw[idx + 2])
+            idx += stride
+        matrix.append(row)
+    return matrix
+
+
+def _read_palette(raw, palette, width, height):
+    matrix = []
+    idx = 0
+    for _ in range(height):
+        row = [0] * width
+        for x in range(width):
+            p_idx = raw[idx] * 3
+            idx += 1
+            row[x] = rgb_to_gray(palette[p_idx], palette[p_idx + 1], palette[p_idx + 2])
+        matrix.append(row)
+    return matrix
 
 
 def load_gray(path):
-    """Baca satu citra sebagai matriks 2D list[list[int]] grayscale 8-bit."""
+    """Pillow  dipakai untuk membaca raw bytes citra; konversi grayscale ."""
     with Image.open(path) as im:
-        if im.mode != "L":
-            print("PERINGATAN: %s bukan grayscale 8-bit (mode %s), dikonversi ke 'L'."
-                  % (Path(path).name, im.mode))
-            im = im.convert("L")
-        w, h = im.size
+        width, height = im.size
+        mode = im.mode
         raw = im.tobytes()
-        return [list(raw[y * w:(y + 1) * w]) for y in range(h)]
+        palette = im.getpalette() if mode == "P" else None
+
+    if mode == "L":
+        return _read_luma_channel(raw, width, height, 1)
+
+    print("PERINGATAN: %s bukan grayscale 8-bit (mode %s), dikonversi manual ke grayscale."
+          % (Path(path).name, mode))
+
+    if mode == "RGB":
+        return _read_rgb_channels(raw, width, height, 3)
+    if mode == "RGBA":
+        return _read_rgb_channels(raw, width, height, 4)
+    if mode == "LA":
+        return _read_luma_channel(raw, width, height, 2)
+    if mode == "P" and palette is not None:
+        return _read_palette(raw, palette, width, height)
+    raise ValueError("Mode citra belum didukung untuk pembacaan manual: %r" % mode)
 
 
 def save_gray(matrix, path):
-    """Simpan matriks 2D list[list[int]] (0..255) sebagai citra grayscale 8-bit."""
-    if not matrix or not matrix[0]:
-        raise ValueError("Matriks citra kosong, tidak dapat disimpan.")
-    h = len(matrix)
-    w = len(matrix[0])
-    buf = bytearray()
-    for baris in matrix:
-        buf.extend(baris)
-    Image.frombytes("L", (w, h), bytes(buf)).save(path)
+    """save matriks 2D list[list[int]] (0..255) sebagai PNG grayscale 8-bit."""
+    height, width = validate_matrix(matrix)
+    flat = bytearray(width * height)
+    idx = 0
+    for row in matrix:
+        for val in row:
+            flat[idx] = val
+            idx += 1
+    Image.frombytes("L", (width, height), bytes(flat)).save(path)
 
 
-def process(noise_dir, out_dir, verbose=True):
-    """Filter semua citra di semua subfolder kondisi noise.
-
-    Mengembalikan dict {nama_folder_hasil: jumlah_citra}.
-    """
-    noise_dir, out_dir = Path(noise_dir), Path(out_dir)
+def _collect_condition_files(noise_dir):
     if not noise_dir.is_dir():
         raise FileNotFoundError("Folder hasil_noise tidak ditemukan: %s" % noise_dir)
     conditions = sorted(p for p in noise_dir.iterdir() if p.is_dir())
     if not conditions:
         raise FileNotFoundError("Tidak ada subfolder kondisi noise di: %s" % noise_dir)
 
-    # Periksa semua kondisi dahulu agar nama bentrok tidak menimpa hasil.
-    daftar_file = {}
+    condition_files = {}
     for cdir in conditions:
         files = sorted(p for p in cdir.iterdir() if p.is_file() and p.suffix.lower() in EXTENSIONS)
-        nama_hasil = {}
+        seen_names = {}
         for f in files:
-            nama = (f.stem + ".png").casefold()
-            if nama in nama_hasil:
-                raise ValueError("Nama hasil bentrok: %s dan %s" % (nama_hasil[nama], f))
-            nama_hasil[nama] = f
-        daftar_file[cdir] = files
+            out_name = (f.stem + ".png").casefold()
+            if out_name in seen_names:
+                raise ValueError("Nama hasil bentrok: %s dan %s" % (seen_names[out_name], f))
+            seen_names[out_name] = f
+        condition_files[cdir] = files
+    return condition_files
+
+
+def process(noise_dir, out_dir, verbose=True):
+    """Filter semua citra di semua subfolder kondisi noise."""
+    condition_files = _collect_condition_files(Path(noise_dir))
+    out_dir = Path(out_dir)
 
     counts = {}
-    for cdir, files in daftar_file.items():
+    for cdir, files in condition_files.items():
         target = out_dir / ("%s_%s" % (ALGO, cdir.name))
         target.mkdir(parents=True, exist_ok=True)
         for f in files:
@@ -192,7 +232,7 @@ def process(noise_dir, out_dir, verbose=True):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description="Gaussian filter 3x3 (sigma = 1) pada semua citra ber-noise.")
+    p = argparse.ArgumentParser(description="Gaussian filter 3x3 (sigma = 1) pada semua citra ber-noise (manual).")
     p.add_argument("-i", "--input", default=str(DEFAULT_INPUT),
                    help="folder hasil_noise (default: 3. Noise/hasil_noise)")
     p.add_argument("-o", "--output", default=str(DEFAULT_OUTPUT),
