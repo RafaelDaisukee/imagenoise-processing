@@ -16,14 +16,17 @@ Cara kerja (jendela 3x3):
 Zero padding: citra diberi bingkai 1 piksel bernilai 0 (hitam) di sekelilingnya,
 sehingga piksel di tepi citra tetap punya 8 tetangga dan ikut difilter.
 
-Struktur folder (skrip ini berada di folder box/):
-    algoritma/
-        hasil_noise/                      <- input (21 subfolder kondisi noise)
-        box/
-            box.py                   <- skrip ini
-            hasil_box/               <- output, dibuat otomatis
-                box_<kondisi>/       <- mis. box_gaussian_sigma_10/
-                    kodim01.png ... kodim24.png
+Struktur folder (skrip ini berada di folder utama project, sejajar dengan
+gaussian.py, median.py, min.py, dan evaluasi.py):
+    <folder utama>/
+        box.py                       <- skrip ini
+        3. Noise/
+            hasil_noise/                  <- input (21 subfolder kondisi noise)
+        Algoritma/
+            box/
+                hasil_box/           <- output, dibuat otomatis
+                    box_<kondisi>/   <- mis. box_gaussian_sigma_10/
+                        kodim01.png ... kodim24.png
 
 Folder dicari relatif terhadap lokasi skrip, jadi boleh dijalankan dari mana pun.
 Untuk mengubah lokasi, ganti INPUT_DIR dan OUTPUT_DIR di bawah.
@@ -42,8 +45,8 @@ import os
 
 ALGO = "box"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-INPUT_DIR = os.path.join(os.path.dirname(BASE_DIR), "hasil_noise")
-OUTPUT_DIR = os.path.join(BASE_DIR, "hasil_" + ALGO)
+INPUT_DIR = os.path.join(BASE_DIR, "3. Noise", "hasil_noise")
+OUTPUT_DIR = os.path.join(BASE_DIR, "Algoritma", ALGO, "hasil_" + ALGO)
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
