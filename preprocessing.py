@@ -8,8 +8,8 @@ from PIL import Image
 EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
 
 BASE_DIR = Path(__file__).resolve().parent
-DEFAULT_INPUT = "dataset"
-DEFAULT_OUTPUT = "hasil_preprocessing"
+DEFAULT_INPUT = "Data Preprocessing/dataset"
+DEFAULT_OUTPUT = "Data Preprocessing/hasil_preprocessing"
 
 LANCZOS_A = 3
 

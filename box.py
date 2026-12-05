@@ -1,51 +1,8 @@
-"""
-box.py - Box filter (rata-rata) 3x3, ditulis dari nol TANPA library, untuk project PCD.
-
-Satu-satunya import adalah `os` (hanya untuk membuat folder dan membaca daftar
-file). Semua pengolahan citra ditulis sendiri di file ini:
-    1. Pembaca PNG  : dekompresi DEFLATE (inflate) dan pembalikan filter baris PNG
-    2. Box filter 3x3 dengan zero padding
-    3. Penulis PNG  : CRC-32 dan Adler-32 dihitung sendiri, data tidak dikompresi
-
-Cara kerja (jendela 3x3):
-    Setiap piksel diganti rata-rata 9 piksel di jendela 3x3 (semua bobot sama, 1/9):
-        g(x, y) = (1/9) * jumlah f(x+s, y+t),  s, t = -1, 0, 1
-    Pembulatan ke integer terdekat dilakukan dengan bilangan bulat: (jumlah + 4) // 9.
-    Rata-rata 9 nilai 0..255 selalu di dalam 0..255, jadi tidak perlu clipping.
-
-Zero padding: citra diberi bingkai 1 piksel bernilai 0 (hitam) di sekelilingnya,
-sehingga piksel di tepi citra tetap punya 8 tetangga dan ikut difilter.
-
-Struktur folder (skrip ini berada di folder utama project, sejajar dengan
-gaussian.py, median.py, min.py, dan evaluasi.py):
-    <folder utama>/
-        box.py                       <- skrip ini
-        3. Noise/
-            hasil_noise/                  <- input (21 subfolder kondisi noise)
-        Algoritma/
-            box/
-                hasil_box/           <- output, dibuat otomatis
-                    box_<kondisi>/   <- mis. box_gaussian_sigma_10/
-                        kodim01.png ... kodim24.png
-
-Folder dicari relatif terhadap lokasi skrip, jadi boleh dijalankan dari mana pun.
-Untuk mengubah lokasi, ganti INPUT_DIR dan OUTPUT_DIR di bawah.
-
-Cara pakai:
-    python box.py
-
-Batasan:
-    - Input harus PNG grayscale 8-bit tanpa interlace (sesuai keluaran noise.py).
-    - PNG hasil tetap valid dan bisa dibuka di aplikasi apa pun, tetapi ukuran
-      filenya lebih besar (sekitar 64 KB per citra 256x256) karena tidak dikompresi.
-    - Berjalan dengan loop Python biasa, jadi lebih lambat daripada versi numpy.
-"""
-
 import os
 
 ALGO = "box"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-INPUT_DIR = os.path.join(BASE_DIR, "3. Noise", "hasil_noise")
+INPUT_DIR = os.path.join(BASE_DIR, "Noise", "hasil_noise")
 OUTPUT_DIR = os.path.join(BASE_DIR, "Algoritma", ALGO, "hasil_" + ALGO)
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"

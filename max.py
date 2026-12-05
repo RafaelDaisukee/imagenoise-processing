@@ -1,50 +1,8 @@
-"""
-max.py - Max filter 3x3, ditulis dari nol TANPA library, untuk project PCD.
-
-Satu-satunya import adalah `os` (hanya untuk membuat folder dan membaca daftar
-file). Semua pengolahan citra ditulis sendiri di file ini:
-    1. Pembaca PNG  : dekompresi DEFLATE (inflate) dan pembalikan filter baris PNG
-    2. Max filter 3x3 dengan zero padding
-    3. Penulis PNG  : CRC-32 dan Adler-32 dihitung sendiri, data tidak dikompresi
-
-Cara kerja (jendela 3x3):
-    Setiap piksel diganti nilai TERBESAR dari 9 piksel jendela 3x3.
-    Efektif untuk bintik hitam (pepper); area terang melebar, area gelap menyusut.
-    Nilai terbesar adalah salah satu nilai asli, jadi tidak ada pembulatan.
-
-Zero padding: citra diberi bingkai 1 piksel bernilai 0 (hitam) di sekelilingnya,
-sehingga piksel di tepi citra tetap punya 8 tetangga dan ikut difilter.
-
-Struktur folder (skrip ini berada di folder utama project, sejajar dengan
-gaussian.py, median.py, min.py, dan evaluasi.py):
-    <folder utama>/
-        max.py                       <- skrip ini
-        3. Noise/
-            hasil_noise/                  <- input (21 subfolder kondisi noise)
-        Algoritma/
-            max/
-                hasil_max/           <- output, dibuat otomatis
-                    max_<kondisi>/   <- mis. max_gaussian_sigma_10/
-                        kodim01.png ... kodim24.png
-
-Folder dicari relatif terhadap lokasi skrip, jadi boleh dijalankan dari mana pun.
-Untuk mengubah lokasi, ganti INPUT_DIR dan OUTPUT_DIR di bawah.
-
-Cara pakai:
-    python max.py
-
-Batasan:
-    - Input harus PNG grayscale 8-bit tanpa interlace (sesuai keluaran noise.py).
-    - PNG hasil tetap valid dan bisa dibuka di aplikasi apa pun, tetapi ukuran
-      filenya lebih besar (sekitar 64 KB per citra 256x256) karena tidak dikompresi.
-    - Berjalan dengan loop Python biasa, jadi lebih lambat daripada versi numpy.
-"""
-
 import os
 
 ALGO = "max"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-INPUT_DIR = os.path.join(BASE_DIR, "3. Noise", "hasil_noise")
+INPUT_DIR = os.path.join(BASE_DIR, "Noise", "hasil_noise")
 OUTPUT_DIR = os.path.join(BASE_DIR, "Algoritma", ALGO, "hasil_" + ALGO)
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"

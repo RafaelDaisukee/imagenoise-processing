@@ -17,8 +17,8 @@ EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
 PSNR_CAP = 100.0
 
 BASE_DIR = Path(__file__).resolve().parent
-DEFAULT_CLEAN = BASE_DIR / "2. Data Preprocessing" / "hasil_preprocessing"
-DEFAULT_NOISE = BASE_DIR / "3. Noise" / "hasil_noise"
+DEFAULT_CLEAN = BASE_DIR / "Data Preprocessing" / "hasil_preprocessing"
+DEFAULT_NOISE = BASE_DIR / "Noise" / "hasil_noise"
 DEFAULT_ALGO = BASE_DIR / "Algoritma"
 DEFAULT_OUT = BASE_DIR / "Evaluasi"
 

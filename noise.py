@@ -10,8 +10,8 @@ from PIL import Image
 EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
 
 BASE_DIR = Path(__file__).resolve().parent
-DEFAULT_INPUT = "hasil_preprocessing"
-DEFAULT_OUTPUT = "hasil_noise"
+DEFAULT_INPUT = "Data Preprocessing/hasil_preprocessing"
+DEFAULT_OUTPUT = "Noise/hasil_noise"
 DEFAULT_SEED = 42
 
 MOD_64 = 18446744073709551616

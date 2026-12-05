@@ -8,7 +8,7 @@ ALGO = "gaussian"
 EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
 
 BASE_DIR = Path(__file__).resolve().parent
-DEFAULT_INPUT = BASE_DIR / "3. Noise" / "hasil_noise"
+DEFAULT_INPUT = BASE_DIR / "Noise" / "hasil_noise"
 DEFAULT_OUTPUT = BASE_DIR / "Algoritma" / ALGO / ("hasil_" + ALGO)
 
 SIGMA = 1.0
@@ -234,7 +234,7 @@ def process(noise_dir, out_dir, verbose=True):
 def main(argv=None):
     p = argparse.ArgumentParser(description="Gaussian filter 3x3 (sigma = 1) pada semua citra ber-noise (manual).")
     p.add_argument("-i", "--input", default=str(DEFAULT_INPUT),
-                   help="folder hasil_noise (default: 3. Noise/hasil_noise)")
+                   help="folder hasil_noise (default: Noise/hasil_noise)")
     p.add_argument("-o", "--output", default=str(DEFAULT_OUTPUT),
                    help="folder hasil (default: Algoritma/gaussian/hasil_gaussian)")
     args = p.parse_args(argv)
